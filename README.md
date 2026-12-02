@@ -1,8 +1,8 @@
 # BECAK BLITZ — Antar Penumpang Jakarta
 
-[![make.fun](https://make.fun/badge/best-arcade-game-20261201-2000/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
-[![make.fun entry](https://make.fun/badge/entry/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
-[![make.fun bounty](https://make.fun/badge/bounty/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
+[![make.fun · best-arcade-game-20261201-2000](https://make.fun/badge/best-arcade-game-20261201-2000.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
+[![rank](https://make.fun/badge/best-arcade-game-20261201-2000/Rizaltri13/best-arcade-game-20261201-2000/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
+[![reward](https://make.fun/badge/best-arcade-game-20261201-2000/Rizaltri13/best-arcade-game-20261201-2000/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000?utm_source=github&utm_medium=readme&utm_campaign=best-arcade-game-20261201-2000)
 
 Game arcade original untuk bounty [make.fun — Make the best arcade game](https://make.fun/bounty/best-arcade-game-20261201-2000).
 Kayuh becakmu menembus macet Jakarta: jemput penumpang, kumpulkan koin
