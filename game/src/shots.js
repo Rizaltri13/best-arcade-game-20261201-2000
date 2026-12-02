@@ -110,8 +110,10 @@ export function stageShot(name, world) {
   }
   // Adegan rush: lanjutkan sebentar sampai jalanan ramai di frame
   // (minimal 3 kendaraan terlihat, satu di antaranya di tengah layar).
+  // Tunggu sampai kondisinya terpenuhi (batas 30 dtk): antrean kendaraan
+  // yang menempel di belakang pemimpin bisa menyisakan jeda kosong.
   if (name === 'rush' && state.screen === SCREEN_PLAY) {
-    for (let i = 0; i < 12 / STEP; i += 1) {
+    for (let i = 0; i < 30 / STEP; i += 1) {
       const onScreen = state.vehicles.filter((v) => v.y > 280 && v.y < 720);
       if (onScreen.length >= 3 && onScreen.some((v) => v.y > 320 && v.y < 620)) break;
       const action = autopilot(world, horizon);
@@ -121,8 +123,10 @@ export function stageShot(name, world) {
   }
   // Adegan play: lanjutkan sebentar sampai frame-nya hidup — minimal
   // 2 kendaraan dan 1 pickup (koin/penumpang/es teh) terlihat.
+  // Tunggu sampai kondisinya terpenuhi (batas 30 dtk): antrean kendaraan
+  // yang menempel di belakang pemimpin bisa menyisakan jeda kosong.
   if (name === 'play' && state.screen === SCREEN_PLAY) {
-    for (let i = 0; i < 8 / STEP; i += 1) {
+    for (let i = 0; i < 30 / STEP; i += 1) {
       const cars = state.vehicles.filter((v) => v.y > 280 && v.y < 720).length;
       const goods = state.pickups.filter((pk) => pk.kind !== 'pothole' && pk.y > 300 && pk.y < 700).length;
       if (cars >= 2 && goods >= 1) break;

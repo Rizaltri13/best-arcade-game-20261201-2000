@@ -13,7 +13,7 @@ export const ACTION_RESTART = 64;
 export const ACTION_PAUSE = 128;
 export const ACTION_MUTE = 256;
 
-export function createInput(canvas) {
+export function createInput(canvas, getPlayerPos) {
   const held = new Set();
   const queue = [];
   let clickPos = null;
@@ -50,6 +50,12 @@ export function createInput(canvas) {
     const x = ((event.clientX - rect.left) / rect.width) * 1280;
     const y = ((event.clientY - rect.top) / rect.height) * 720;
     clickPos = { x, y };
+    // Klik tepat di becak = klakson (didahulukan atas pindah lajur).
+    const p = typeof getPlayerPos === 'function' ? getPlayerPos() : null;
+    if (p && Math.abs(x - p.x) < 58 && Math.abs(y - p.y) < 62) {
+      push(ACTION_HONK);
+      return;
+    }
     // Klik di separuh kiri/kanan jalan = pindah lajur; klik dekat becak = klakson.
     if (y > 480 && x > 300 && x < 980) {
       if (x < 640) push(ACTION_LEFT);

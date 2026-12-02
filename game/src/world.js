@@ -130,6 +130,19 @@ function scrollSpeedFor(route) {
   return Math.min(SCROLL.max, SCROLL.base + (route - 1) * SCROLL.perRoute);
 }
 
+/** Lajur terhalang kendaraan di pita-y tertentu (untuk spawn pickup). */
+function laneBlockedByVehicle(state, lane, y0, y1) {
+  return state.vehicles.some((v) => v.lane === lane && v.y > y0 && v.y < y1);
+}
+
+/** Lajur bebas pertama dari daftar (yang tidak terhalang kendaraan), atau null. */
+function firstFreeLane(state, lanes, y0, y1) {
+  for (const lane of lanes) {
+    if (!laneBlockedByVehicle(state, lane, y0, y1)) return lane;
+  }
+  return null;
+}
+
 function spawnRow(world) {
   const { state, rng } = world;
   const roll = rng();
@@ -141,14 +154,19 @@ function spawnRow(world) {
     spawnVehicle(world, lanes[1]);
   } else if (roll < 0.88) {
     // Deret koin di satu lajur — hadiah yang aman diambil.
-    const lane = lanes[0];
+    // Jangan taruh koin di lajur yang sedang ditempati kendaraan: koin
+    // bergerak secepat jalan (lebih cepat dari kendaraan) dan akan
+    // menempel di kendaraan itu.
+    const lane = firstFreeLane(state, lanes, -320, 80);
+    if (lane === null) return;
     const n = 3 + int(rng, 0, 2);
     for (let i = 0; i < n; i += 1) {
       state.pickups.push({ kind: 'coin', lane, x: laneCenter(lane), y: -120 - i * 72, taken: false, bob: rng() * Math.PI * 2 });
     }
   } else {
     // Penumpang menunggu di tepi lajur — jemput dia.
-    const lane = lanes[0];
+    const lane = firstFreeLane(state, lanes, -320, 80);
+    if (lane === null) return;
     state.pickups.push({ kind: 'passenger', lane, x: laneCenter(lane), y: -120, taken: false, bob: 0 });
   }
 }
@@ -169,18 +187,35 @@ function spawnVehicle(world, lane) {
     phase: rng() * Math.PI * 2,
     passed: false,
     honked: false,
+    slideLane: null, // klakson: lajur tujuan geser halus (null = tidak menggeser)
   });
 }
 
 function spawnPothole(world) {
   const { state, rng } = world;
   const lane = int(rng, 0, 3);
+  // Jaga satu lajur tetap bisa dilewati di pita baris ini: jangan spawn
+  // lubang bila lajur itu sudah tertutup, atau bila itu akan menutup
+  // lajur terakhir yang masih bebas (kendaraan + lubang dihitung).
+  const y0 = -220;
+  const y1 = 60;
+  const blocked = new Set();
+  for (const pk of state.pickups) {
+    if (pk.kind === 'pothole' && pk.y > y0 && pk.y < y1) blocked.add(pk.lane);
+  }
+  for (const v of state.vehicles) {
+    if (v.y > y0 && v.y < y1) blocked.add(v.lane);
+  }
+  if (blocked.has(lane)) return;
+  if (blocked.size >= ROAD.lanes - 1) return;
   state.pickups.push({ kind: 'pothole', lane, x: laneCenter(lane), y: -80, taken: false, bob: 0 });
 }
 
 function spawnPowerup(world) {
   const { state, rng } = world;
-  const lane = int(rng, 0, 3);
+  const lanes = shuffle(rng, [0, 1, 2, 3]);
+  const lane = firstFreeLane(state, lanes, -320, 80);
+  if (lane === null) return;
   state.pickups.push({ kind: 'esteh', lane, x: laneCenter(lane), y: -120, taken: false, bob: rng() * Math.PI * 2 });
 }
 
@@ -245,8 +280,10 @@ function doHonk(world) {
     const options = [v.lane - 1, v.lane + 1].filter((l) => l >= 0 && l < ROAD.lanes);
     const free = options.filter((l) => !state.vehicles.some((o) => o !== v && o.lane === l && Math.abs(o.y - v.y) < 200));
     if (free.length > 0) {
-      v.lane = free[0];
-      v.x = laneCenter(v.lane);
+      // Geser halus ke lajur sebelah selama beberapa frame (lihat
+      // stepWorld), bukan teleport satu frame — supaya tidak muncul
+      // tabrakan mendadak yang tak terhindarkan.
+      v.slideLane = free[0];
       addFloater(state, v.x, v.y, 'MINGGIR!', '#fff7e0');
     }
   }
@@ -326,8 +363,46 @@ export function stepWorld(world, dt, actions, heldDir = 0) {
   }
 
   // Kendaraan: turun mengikuti jalan, motor meliuk.
-  for (const v of state.vehicles) {
-    v.y += state.scrollSpeed * v.rel * dt;
+  // Jarak aman se-lajur: kendaraan yang lebih cepat di belakang pemimpin
+  // yang lebih lambat menyesuaikan kecepatan pemimpin, supaya sprite
+  // tidak menumpuk (fuse) di lajur yang sama. Pemimpin diproses dulu
+  // (y terbesar = paling depan) supaya pengikut menempel ke posisi
+  // baru pemimpin.
+  const dyByVehicle = new Map();
+  for (const v of state.vehicles) dyByVehicle.set(v, state.scrollSpeed * v.rel * dt);
+  const orderedVehicles = [...state.vehicles].sort((a, b) => b.y - a.y);
+  for (const v of orderedVehicles) {
+    let dy = dyByVehicle.get(v);
+    if (v.rel > 0) {
+      let leader = null;
+      for (const o of state.vehicles) {
+        if (o === v || o.lane !== v.lane || o.rel <= 0) continue;
+        if (o.y <= v.y) continue;
+        if (leader === null || o.y < leader.y) leader = o;
+      }
+      if (leader) {
+        const minGap = 28;
+        const gap = (leader.y - leader.height / 2) - (v.y + v.height / 2);
+        const maxDy = gap - minGap;
+        // Bila sudah menempel (mis. spawn berimpitan), geser mundur
+        // pelan-pelan sampai celah pulih, maks 60 px/langkah.
+        if (dy > maxDy) dy = Math.max(maxDy, -60);
+      }
+    }
+    v.y += dy;
+    // Geser halus klakson menuju lajur tujuan.
+    if (v.slideLane !== null && v.slideLane !== undefined) {
+      const targetX = laneCenter(v.slideLane);
+      const dx = targetX - v.x;
+      const stepX = HONK.slidePxPerSec * dt;
+      if (Math.abs(dx) <= stepX) {
+        v.x = targetX;
+        v.lane = v.slideLane;
+        v.slideLane = null;
+      } else {
+        v.x += Math.sign(dx) * stepX;
+      }
+    }
     if (v.kind === 'motor') v.x = laneCenter(v.lane) + Math.sin(state.time * 3.2 + v.phase) * 34;
     // Near-miss: lolos di samping pemain tanpa tabrakan.
     if (!v.passed && v.y > p.y + PLAYER.height / 2) {
@@ -348,6 +423,25 @@ export function stepWorld(world, dt, actions, heldDir = 0) {
   for (const pk of state.pickups) {
     pk.y += state.scrollSpeed * dt;
     pk.bob += dt * 4;
+    // Pickup bergerak secepat jalan — lebih cepat dari kendaraan — jadi
+    // bisa menyusul kendaraan di lajurnya dan menempel di sprite itu.
+    // Bila menabrak kendaraan, tahan pickup tepat di belakang (atas)
+    // kendaraan terdepan supaya tetap terlihat dan tetap bisa diambil
+    // begitu kendaraan itu lewat.
+    if (pk.kind !== 'pothole') {
+      let blocker = null;
+      for (const v of state.vehicles) {
+        if (v.lane !== pk.lane) continue;
+        const halfH = pk.kind === 'passenger' ? 42 : 22;
+        if (Math.abs(v.x - pk.x) >= (v.width + 54) / 2) continue;
+        if (Math.abs(v.y - pk.y) >= (v.height + halfH * 2) / 2 + 4) continue;
+        if (blocker === null || v.y > blocker.y) blocker = v;
+      }
+      if (blocker) {
+        const halfH = pk.kind === 'passenger' ? 42 : 22;
+        pk.y = blocker.y - blocker.height / 2 - halfH - 6;
+      }
+    }
   }
   state.pickups = state.pickups.filter((pk) => pk.y < 800);
 

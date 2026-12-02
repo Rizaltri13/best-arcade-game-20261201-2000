@@ -77,6 +77,7 @@ export const PICKUP = {
 export const HONK = {
   cooldownSeconds: 1.2,
   rangePx: 300,
+  slidePxPerSec: 420, // klakson: minggir dengan geser halus, bukan teleport
 };
 
 // Palet: senja Jakarta — langit jingga, jalan aspal, trotoar bata.

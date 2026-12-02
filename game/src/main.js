@@ -2,7 +2,7 @@
 // judul/main/jeda/game over, bunyi dari event dunia, skor terbaik di
 // localStorage, dan mode tangkapan layar (?shot=title|play|rush|over&seed=1)
 // yang memainkan adegan lalu menandai window.__shotReady untuk CDP.
-import { STEP, VIEW } from './config.js';
+import { PLAYER, STEP, VIEW } from './config.js';
 import { ACTION_HONK, ACTION_MUTE, ACTION_PAUSE, ACTION_RESTART, ACTION_START, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { render } from './render.js';
@@ -20,7 +20,7 @@ const shotName = params.get('shot');
 const seed = Number(params.get('seed') ?? '1') || 1;
 
 const world = createWorld(seed);
-const input = createInput(canvas);
+const input = createInput(canvas, () => ({ x: world.state.player.x, y: PLAYER.y }));
 const audio = createAudio();
 let best = 0;
 try {

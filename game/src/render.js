@@ -96,8 +96,11 @@ function drawSidewalk(ctx, state) {
     ctx.fillStyle = '#e74c3c';
     ctx.fillRect(x, y + b.height - 8, b.width, 8);
   }
-  // Pohon palem di tepi trotoar.
+  // Pohon palem di tepi trotoar — hanya bila pangkalnya sudah di atas
+  // trotoar (y >= 280); pohon yang masih di atas tepi jalan tidak
+  // digambar supaya tidak melayang di langit dengan batang terputus.
   for (const t of state.trees) {
+    if (t.y < 280) continue;
     const x = t.side === 0 ? ROAD.left - 52 : ROAD.right + 52;
     const sway = Math.sin(state.time * 1.4 + t.sway) * 5;
     ctx.strokeStyle = '#6e4a2f';
@@ -400,8 +403,12 @@ function drawParticles(ctx, state) {
 function drawFloaters(ctx, state) {
   ctx.textAlign = 'center';
   for (const f of state.floaters) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+    // Tetap terbaca sampai hilang: alpha minimum + outline gelap.
+    ctx.globalAlpha = Math.max(0.45, Math.min(1, f.life));
     ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(20, 12, 40, 0.85)';
+    ctx.strokeText(f.text, f.x, f.y);
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, f.y);
   }
@@ -457,16 +464,16 @@ function drawHud(ctx, state) {
     ctx.fillStyle = 'rgba(255,215,106,0.4)';
     ctx.fillRect(590, 104, 100 * (state.comboTimer / 4), 6);
   }
-  // Kecepatan + klakson (kiri bawah).
+  // Kecepatan + klakson (kiri bawah) + skor terbaik.
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255,247,224,0.85)';
   ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText(`KECEPATAN ${Math.round(state.speedMul * 100)}%  •  SPASI = KLAKSON${state.player.honkCooldown > 0 ? ' (isi ulang…)' : ''}`, 24, 700);
+  ctx.fillText(`KECEPATAN ${Math.round(state.speedMul * 100)}%  •  SPASI = KLAKSON${state.player.honkCooldown > 0 ? ' (isi ulang…)' : ''}${state.best > 0 ? `  •  TERBAIK ${state.best}` : ''}`, 24, 700);
   ctx.fillStyle = 'rgba(255,247,224,0.85)';
   ctx.textAlign = 'right';
   ctx.fillText('P jeda  •  M bisu  •  R ulang', 1256, 700);
-  // Banner rute.
-  if (state.banner) {
+  // Banner rute (hanya saat main; di layar akhir panel menutupinya).
+  if (state.banner && state.screen === SCREEN_PLAY) {
     ctx.globalAlpha = Math.min(1, state.banner.t);
     ctx.fillStyle = 'rgba(20, 12, 40, 0.8)';
     rr(ctx, 390, 130, 500, 74, 12);
@@ -480,21 +487,26 @@ function drawHud(ctx, state) {
     ctx.fillText(state.banner.sub, 640, 190);
     ctx.globalAlpha = 1;
   }
-  // Toast di bawah HUD.
-  ctx.textAlign = 'center';
-  let ty = 120;
-  for (const t of state.toasts) {
-    ctx.globalAlpha = Math.min(1, t.life);
-    ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillStyle = t.color;
-    ctx.fillText(t.text, 640, ty);
-    ty += 24;
+  // Toast di bawah HUD — hanya saat main; di layar akhir toast tidak
+  // boleh menembus panel game over.
+  if (state.screen === SCREEN_PLAY) {
+    ctx.textAlign = 'center';
+    let ty = 120;
+    for (const t of state.toasts) {
+      ctx.globalAlpha = Math.max(0.5, Math.min(1, t.life));
+      ctx.font = 'bold 17px system-ui, sans-serif';
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, 640, ty);
+      ty += 24;
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
 }
 
 function panel(ctx, x, y, w, h) {
-  ctx.fillStyle = 'rgba(20, 12, 40, 0.62)';
+  // Panel praktis buram supaya isi dunia di belakangnya (toast, floater,
+  // koin) tidak menembus dan menumpuk teks panel.
+  ctx.fillStyle = 'rgba(20, 12, 40, 0.97)';
   rr(ctx, x, y, w, h, 18);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 215, 106, 0.7)';
@@ -520,7 +532,7 @@ function drawTitle(ctx, state) {
   ctx.fillStyle = '#7fe7a8';
   ctx.fillText('← → / A D : pindah lajur      ↑ ↓ : kecepatan', 640, 372);
   ctx.fillText('SPASI : klakson (usir kendaraan di depanmu)', 640, 398);
-  ctx.fillText('Klik kiri/kanan jalan : pindah lajur', 640, 424);
+  ctx.fillText('Klik kiri/kanan jalan : pindah lajur   •   Klik becak : klakson', 640, 424);
   ctx.fillStyle = COLORS.hudGold;
   ctx.font = 'bold 19px system-ui, sans-serif';
   ctx.fillText('Near-miss +25  •  Koin +10  •  Penumpang +50  •  Es Teh = perisai', 640, 462);
@@ -577,6 +589,14 @@ function drawOver(ctx, state) {
   }
 }
 
+/** Pickup (bukan lubang) yang masih menempel di kendaraan — jangan digambar. */
+function pickupBlockedByVehicle(state, pk) {
+  for (const v of state.vehicles) {
+    if (Math.abs(v.x - pk.x) < (v.width + 54) / 2 && Math.abs(v.y - pk.y) < (v.height + 84) / 2 + 4) return true;
+  }
+  return false;
+}
+
 /** Gambar satu frame penuh dari state dunia. */
 export function render(ctx, state) {
   ctx.clearRect(0, 0, VIEW.width, VIEW.height);
@@ -588,17 +608,28 @@ export function render(ctx, state) {
   drawSky(ctx, state);
   drawSidewalk(ctx, state);
   drawRoad(ctx, state);
+  // Isi jalan (pickup + kendaraan) digambar terpotong di wilayah jalan
+  // saja (y >= 280): tidak ada kendaraan/koin yang melayang di langit
+  // di atas ujung jalan.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 280, VIEW.width, 440);
+  ctx.clip();
   // Pickup di bawah kendaraan, becak di atas semuanya.
   for (const pk of state.pickups) {
+    if (pk.kind !== 'pothole' && pickupBlockedByVehicle(state, pk)) continue;
     if (pk.kind === 'coin') drawCoin(ctx, pk);
     else if (pk.kind === 'passenger') drawPassenger(ctx, pk);
     else if (pk.kind === 'esteh') drawEsTeh(ctx, pk);
     else if (pk.kind === 'pothole') drawPothole(ctx, pk);
   }
   for (const v of state.vehicles) drawVehicle(ctx, v);
+  ctx.restore();
   if (state.screen !== SCREEN_TITLE) drawBecak(ctx, state);
   drawParticles(ctx, state);
-  drawFloaters(ctx, state);
+  // Floater hanya saat main: di layar judul/game over floater tidak boleh
+  // menembus panel.
+  if (state.screen === SCREEN_PLAY) drawFloaters(ctx, state);
   ctx.restore();
   if (state.screen !== SCREEN_TITLE) drawHud(ctx, state);
   if (state.screen === SCREEN_TITLE) drawTitle(ctx, state);
